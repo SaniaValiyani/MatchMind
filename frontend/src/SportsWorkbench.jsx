@@ -821,11 +821,15 @@ export default function SportsWorkbench({ currentBall, sport }) {
                   placeholder="Paste commentary or dictate it with voice input…"
                   rows={3}
                 />
-                <label className="audio-consent voice-input-consent">
+                <label
+                  className="audio-consent voice-input-consent"
+                  style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}
+                >
                   <input
                     type="checkbox"
                     checked={voiceConsent}
                     onChange={(event) => setVoiceConsent(event.target.checked)}
+                    style={{ flexShrink: 0, marginTop: "3px" }}
                   />
                   I have permission to capture this commentary and understand browser speech recognition may process audio through its service.
                 </label>
