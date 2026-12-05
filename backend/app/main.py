@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -8,11 +9,14 @@ import httpx
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai import select_match_facts
 from app.data import DELIVERIES, MATCH, make_players
-from app.ollama import select_verified_facts
+from app.player_analysis import router as player_analysis_router
 from app.schemas import AssistantRequest, CatchupRequest, SimulationControl
 from app.significance import classify
+from app.sports import router as sports_router
 from app.store import get_runtime, initialize, read_delivery, read_deliveries, reset, set_runtime
+from app.strategy import tactical_read
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -26,12 +30,50 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.include_router(player_analysis_router)
+app.include_router(sports_router)
+CORS_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("MATCHMIND_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+_live_clients: list[WebSocket] = []
+_live_driver: WebSocket | None = None
+_LIVE_STEP_SECONDS = 8.0
+_LIVE_HEARTBEAT_SECONDS = 2.0
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS or ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _discard_live_client(websocket: WebSocket) -> None:
+    global _live_driver
+    try:
+        _live_clients.remove(websocket)
+    except ValueError:
+        pass
+    if _live_driver is websocket:
+        _live_driver = None
+
+
+async def _send_live_heartbeat(websocket: WebSocket) -> bool:
+    try:
+        await websocket.send_json({"type": "heartbeat"})
+    except (WebSocketDisconnect, RuntimeError):
+        _discard_live_client(websocket)
+        return False
+    return True
+
+
+async def _broadcast_live_update(payload: dict[str, Any]) -> None:
+    for client in tuple(_live_clients):
+        try:
+            await client.send_json(payload)
+        except (WebSocketDisconnect, RuntimeError):
+            _discard_live_client(client)
 
 
 def build_match() -> dict[str, Any]:
@@ -51,7 +93,7 @@ def build_match() -> dict[str, Any]:
     runs_needed = max(0, MATCH["target"] - score)
     overs = f"{balls_bowled // 6}.{balls_bowled % 6}"
     completed = balls_left == 0 or wickets >= 10 or runs_needed == 0
-    return {
+    state = {
         **MATCH,
         "status": "REPLAY COMPLETE" if completed else MATCH["status"],
         "score": score,
@@ -67,6 +109,9 @@ def build_match() -> dict[str, Any]:
         "completed": completed,
         "data_notice": "Simulated historical replay of Cricsheet match 1473511; not live cricket coverage.",
     }
+    state["strategy"] = tactical_read(state)
+    state["delivery_number"] = runtime["current_ball"]
+    return state
 
 
 def build_event(delivery: dict[str, Any], previous: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -91,11 +136,55 @@ def build_event(delivery: dict[str, Any], previous: dict[str, Any] | None = None
                 previous_wicket["total"] if previous_wicket else 0
             ),
         }
+    attention = classify(delivery, previous_context, partnership_runs)
+    strategy = tactical_read(
+        {
+            "batting_team": MATCH["batting_team"],
+            "runs_needed": max(0, MATCH["target"] - delivery["total"]),
+            "balls_left": max(0, MATCH["overs_limit"] * 6 - delivery["legal_balls"]),
+            "required_rate": (
+                max(0, MATCH["target"] - delivery["total"]) * 6
+                / max(1, MATCH["overs_limit"] * 6 - delivery["legal_balls"])
+            ),
+            "wickets": delivery["wickets"],
+        }
+    )
+    previous_strategy = None
+    if previous_context is not None:
+        previous_balls_left = max(
+            0, MATCH["overs_limit"] * 6 - previous_context["legal_balls"]
+        )
+        previous_needed = max(0, MATCH["target"] - previous_context["total"])
+        previous_strategy = tactical_read(
+            {
+                "batting_team": MATCH["batting_team"],
+                "runs_needed": previous_needed,
+                "balls_left": previous_balls_left,
+                "required_rate": previous_needed * 6 / max(1, previous_balls_left),
+                "wickets": previous_context["wickets"],
+            }
+        )
+    strategy["notify"] = bool(
+        strategy["high_pressure"]
+        and previous_strategy
+        and not previous_strategy["high_pressure"]
+    )
+    if strategy["notify"] and not attention["notify"]:
+        attention.update(
+            {
+                "level": "Major",
+                "level_rank": 2,
+                "notify": True,
+                "reason": "The chase has entered a high-pressure phase. "
+                + strategy["notification_summary"],
+            }
+        )
     return {
         **delivery,
         "over_label": delivery["over_label"],
         "partnership_runs": partnership_runs,
-        "attention": classify(delivery, previous_context, partnership_runs),
+        "attention": attention,
+        "strategy": strategy,
     }
 
 
@@ -135,21 +224,32 @@ def players() -> dict[str, Any]:
             "four_bonus": 4,
             "six_bonus": 2,
             "fifty_bonus": 10,
-            "note": "Transparent prototype batting-only calculation, not official Dream11 scoring.",
+            "note": "Transparent prototype batting-only estimate; platform scoring may differ.",
         },
     }
 
 
 @app.get("/api/ai/status")
 def ai_status() -> dict[str, Any]:
-    import os
-
     enabled = os.getenv("MATCHMIND_OLLAMA_ENABLED", "").lower() == "true"
+    groq_enabled = bool(os.getenv("GROQ_API_KEY"))
     return {
         "ollama_enabled": enabled,
         "model": os.getenv("MATCHMIND_OLLAMA_MODEL", "qwen3:4b"),
-        "mode": "local fact selection" if enabled else "verified deterministic responses",
-        "note": "The assistant always renders facts from validated match data; the model cannot supply scores or event claims.",
+        "groq_enabled": groq_enabled,
+        "groq_model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+        "whisper_configured": groq_enabled,
+        "whisper_model": os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+        "basketball_configured": bool(os.getenv("BALLDONTLIE_API_KEY")),
+        "openf1_enabled": os.getenv("MATCHMIND_OPENF1_USE_APPROVED", "").lower() == "true",
+        "mode": (
+            "Groq verified fact selection"
+            if groq_enabled
+            else "local fact selection"
+            if enabled
+            else "verified deterministic responses"
+        ),
+        "note": "Models can select only server-generated verified facts or insights; they cannot supply scores, statistics, or event claims.",
     }
 
 
@@ -182,7 +282,7 @@ def simulation_reset() -> dict[str, Any]:
 
 
 @app.post("/api/catchup")
-def catchup(request: CatchupRequest) -> dict[str, Any]:
+async def catchup(request: CatchupRequest) -> dict[str, Any]:
     if request.from_over >= request.to_over:
         raise HTTPException(status_code=422, detail="to_over must be greater than from_over.")
     current_ball = get_runtime()["current_ball"]
@@ -213,12 +313,35 @@ def catchup(request: CatchupRequest) -> dict[str, Any]:
         balls_left = max(0, MATCH["overs_limit"] * 6 - end["legal_balls"])
         needed = MATCH["target"] - end["total"]
         change = f"The chase moved to {end['total']}/{end['wickets']}; {needed} runs were needed from {balls_left} balls at the end of this period."
+    summary_facts = {
+        "period_change": headline,
+        "match_situation": change,
+    }
+    if critical:
+        summary_facts["key_moment"] = critical[0]
+    ai_summary = " ".join(summary_facts.values())
+    ai_mode = "verified data summary"
+    ai_warning = None
+    try:
+        selected_fact_ids, selected_mode, ai_warning = await select_match_facts(
+            f"Choose the most useful verified facts to explain overs "
+            f"{request.from_over + 1} through {request.to_over}.",
+            summary_facts,
+        )
+        if selected_fact_ids:
+            ai_summary = " ".join(summary_facts[fact_id] for fact_id in selected_fact_ids)
+            ai_mode = selected_mode
+    except (httpx.HTTPError, ValueError, KeyError) as error:
+        ai_warning = f"Local AI unavailable; verified summary shown instead ({type(error).__name__})."
     return {
         "from_over": request.from_over,
         "to_over": request.to_over,
         "headline": headline,
         "situation_change": change,
         "key_moments": critical[:5],
+        "ai_summary": ai_summary,
+        "ai_mode": ai_mode,
+        "ai_warning": ai_warning,
         "boundaries": boundaries,
         "verified_facts": {
             "runs_in_period": runs,
@@ -286,14 +409,18 @@ async def assistant(request: AssistantRequest) -> dict[str, Any]:
         "partnership_runs": state["partnership_runs"],
     }
     selected_fact_ids = None
+    ai_mode = "verified deterministic response"
     ai_warning = None
     try:
-        selected_fact_ids = await select_verified_facts(request.question, facts)
+        selected_fact_ids, ai_mode, ai_warning = await select_match_facts(
+            request.question,
+            facts,
+        )
     except (httpx.HTTPError, ValueError, KeyError) as error:
         ai_warning = f"Local AI unavailable; verified response shown instead ({type(error).__name__})."
     return {
         "answer": answer,
-        "mode": "verified deterministic response" if selected_fact_ids is None else "Qwen-selected verified facts",
+        "mode": ai_mode,
         "facts": facts,
         "selected_fact_ids": selected_fact_ids,
         "ai_warning": ai_warning,
@@ -303,37 +430,75 @@ async def assistant(request: AssistantRequest) -> dict[str, Any]:
 
 @app.websocket("/ws/live")
 async def live_updates(websocket: WebSocket) -> None:
+    global _live_driver
+    origin = websocket.headers.get("origin")
+    if (
+        origin
+        and CORS_ORIGINS
+        and "*" not in CORS_ORIGINS
+        and origin.rstrip("/") not in CORS_ORIGINS
+    ):
+        await websocket.close(code=1008, reason="Origin is not allowed.")
+        return
     await websocket.accept()
+    _live_clients.append(websocket)
+    if _live_driver is None:
+        _live_driver = websocket
+    last_state: tuple[int, bool] | None = None
     try:
+        await websocket.send_json({"type": "snapshot", "match": build_match()})
         while True:
+            if websocket not in _live_clients:
+                break
+            if _live_driver is not websocket:
+                await asyncio.sleep(_LIVE_HEARTBEAT_SECONDS)
+                if not await _send_live_heartbeat(websocket):
+                    break
+                continue
+
             runtime = get_runtime()
             current_match = build_match()
-            await websocket.send_json({"type": "snapshot", "match": current_match})
+            state = (runtime["current_ball"], bool(runtime["paused"]))
+            if state != last_state:
+                await _broadcast_live_update({"type": "snapshot", "match": current_match})
+                last_state = state
+
+            if runtime["paused"] or current_match["completed"]:
+                await asyncio.sleep(_LIVE_HEARTBEAT_SECONDS)
+                if not await _send_live_heartbeat(websocket):
+                    break
+                continue
+
+            heartbeat_count = max(1, int(_LIVE_STEP_SECONDS / _LIVE_HEARTBEAT_SECONDS))
+            for _ in range(heartbeat_count):
+                await asyncio.sleep(_LIVE_HEARTBEAT_SECONDS)
+                if not await _send_live_heartbeat(websocket):
+                    break
+            if websocket not in _live_clients:
+                break
+
+            runtime = get_runtime()
+            current_match = build_match()
             if (
-                not runtime["paused"]
-                and runtime["current_ball"] < len(DELIVERIES)
-                and not current_match["completed"]
+                runtime["paused"]
+                or current_match["completed"]
+                or runtime["current_ball"] >= len(DELIVERIES)
             ):
-                await asyncio.sleep(8)
-                runtime = get_runtime()
-                if (
-                    not runtime["paused"]
-                    and runtime["current_ball"] < len(DELIVERIES)
-                    and not build_match()["completed"]
-                ):
-                    previous = read_delivery(runtime["current_ball"])
-                    next_ball = runtime["current_ball"] + 1
-                    set_runtime(current_ball=next_ball)
-                    delivery = read_delivery(next_ball)
-                    if delivery is not None:
-                        await websocket.send_json(
-                            {
-                                "type": "delivery",
-                                "match": build_match(),
-                                "event": build_event(delivery, previous),
-                            }
-                        )
-            else:
-                await asyncio.sleep(3)
+                continue
+            previous = read_delivery(runtime["current_ball"])
+            next_ball = runtime["current_ball"] + 1
+            set_runtime(current_ball=next_ball)
+            delivery = read_delivery(next_ball)
+            if delivery is not None:
+                await _broadcast_live_update(
+                    {
+                        "type": "delivery",
+                        "match": build_match(),
+                        "event": build_event(delivery, previous),
+                    }
+                )
+                last_state = (next_ball, bool(runtime["paused"]))
     except WebSocketDisconnect:
-        return
+        pass
+    finally:
+        _discard_live_client(websocket)

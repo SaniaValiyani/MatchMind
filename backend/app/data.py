@@ -145,7 +145,7 @@ def make_players(deliveries: list[dict[str, Any]], current_ball: int) -> list[di
                 **batter,
                 "strike_rate": strike_rate,
                 "fantasy_points": fantasy,
-                "fantasy_note": "Prototype batting points; not an official Dream11 score.",
+                "fantasy_note": "Illustrative batting points using prototype rules; not an official platform score.",
             }
         )
     return results
