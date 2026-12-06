@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any, Iterator
@@ -55,10 +56,13 @@ def test_kabaddi_profile_and_jargon_are_available(client: TestClient) -> None:
     assert profile.json()["name"] == "Kabaddi"
     assert "raid_points" in profile.json()["metrics"]
     assert commentary.status_code == 200
-    assert {item["term"] for item in commentary.json()["explanations"]} == {"raid", "bonus line"}
+    assert commentary.json()["detected_terms"] == ["raid", "bonus line"]
+    assert commentary.json()["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
 
 
-def test_commentary_explainer_uses_curated_level_definitions(
+def test_commentary_explainer_does_not_return_glossary_templates(
     client: TestClient,
 ) -> None:
     response = client.post(
@@ -73,19 +77,17 @@ def test_commentary_explainer_uses_curated_level_definitions(
     assert response.status_code == 200
     result = response.json()
     assert result["detected_terms"] == ["counter-press", "xg"]
-    assert result["explanations"][0]["explanation"].startswith("Trying to win the ball back")
-    assert result["source"] == "Curated MatchMind sport glossary"
-    assert result["ai_warning"].startswith("Groq is not configured")
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
+    assert result["ai_mode"] == "Groq unavailable"
+    assert "explanations" not in result
+    assert "GROQ_API_KEY" in result["ai_warning"]
 
 
-def test_automatic_commentary_glossary_skips_groq_selection(
+def test_commentary_ai_bypass_is_rejected(
     client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def unexpected_ai_call(*_: object, **__: object) -> None:
-        raise AssertionError("Automatic live commentary must not call Groq.")
-
-    monkeypatch.setattr(sports, "choose_evidence", unexpected_ai_call)
     response = client.post(
         "/api/commentary/explain",
         json={
@@ -96,11 +98,78 @@ def test_automatic_commentary_glossary_skips_groq_selection(
         },
     )
 
+    assert response.status_code == 422
+
+
+def test_commentary_event_uses_groq_with_structured_event_context(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "choices": [
+                    {"message": {"content": "The late goal puts Harbor ahead."}}
+                ]
+            }
+
+    class FakeClient:
+        payload: dict[str, Any] | None = None
+
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def post(self, *_: object, **kwargs: Any) -> FakeResponse:
+            self.payload = kwargs["json"]
+            return FakeResponse()
+
+    fake_client = FakeClient()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(sports.httpx, "AsyncClient", lambda **_: fake_client)
+    response = client.post(
+        "/api/commentary/event",
+        json={
+            "sport": "football",
+            "level": "intermediate",
+            "event": {"player": "Harbor #8", "period": "81′", "score": "2 - 1"},
+        },
+    )
+
     assert response.status_code == 200
     result = response.json()
-    assert result["detected_terms"] == ["boundary", "over"]
-    assert len(result["explanations"]) == 2
-    assert result["ai_warning"] is None
+    assert result["answer"] == "The late goal puts Harbor ahead."
+    assert result["ai_mode"] == "Groq AI-generated event commentary"
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["sport"] == "Football"
+    assert sent["explanation_level"] == "intermediate"
+    assert sent["context"]["event"]["player"] == "Harbor #8"
+
+
+def test_commentary_request_rejects_oversized_input(client: TestClient) -> None:
+    oversized_text = client.post(
+        "/api/commentary/explain",
+        json={
+            "sport": "cricket",
+            "text": "a" * 5001,
+        },
+    )
+    oversized_context = client.post(
+        "/api/commentary/explain",
+        json={
+            "sport": "cricket",
+            "text": "economy rate",
+            "context": {"event": "a" * 5001},
+        },
+    )
+
+    assert oversized_text.status_code == 422
+    assert oversized_context.status_code == 422
 
 
 def test_commentary_explainer_rejects_unknown_sports(client: TestClient) -> None:
@@ -112,7 +181,7 @@ def test_commentary_explainer_rejects_unknown_sports(client: TestClient) -> None
     assert response.status_code == 404
 
 
-def test_sport_assistant_answers_only_from_matched_verified_evidence(
+def test_sport_question_without_groq_uses_clear_failure_message(
     client: TestClient,
 ) -> None:
     explained = client.post(
@@ -127,12 +196,133 @@ def test_sport_assistant_answers_only_from_matched_verified_evidence(
     assert explained.status_code == 200
     result = explained.json()
     assert result["evidence"][0]["title"] == "xg"
-    assert result["evidence"][0]["definition"] in result["answer"]
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
     assert result["match_context_available"] is False
-    assert result["mode"] == "verified sport glossary response"
+    assert result["mode"] == "Groq unavailable"
     assert unsupported.status_code == 200
     assert unsupported.json()["evidence"] == []
-    assert "No match-specific data" in unsupported.json()["answer"]
+    assert unsupported.json()["answer"] == result["answer"]
+
+
+def test_commentary_explainer_generates_a_natural_language_answer_from_groq(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                "Economy rate tells you how many runs a bowler "
+                                "concedes on average per over."
+                            )
+                        }
+                    }
+                ]
+            }
+
+    class FakeClient:
+        payload: dict[str, Any] | None = None
+
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def post(self, *_: object, **kwargs: Any) -> FakeResponse:
+            self.payload = kwargs["json"]
+            return FakeResponse()
+
+    fake_client = FakeClient()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(sports.httpx, "AsyncClient", lambda **_: fake_client)
+    response = client.post(
+        "/api/commentary/explain",
+        json={
+            "sport": "cricket",
+            "text": "That was a good economy rate from the bowler.",
+            "level": "beginner",
+            "question": "Explain economy rate.",
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["answer"] == (
+        "Economy rate tells you how many runs a bowler concedes on average per over."
+    )
+    assert result["ai_mode"] == "Groq AI-generated commentary explanation"
+    assert result["ai_warning"] is None
+    assert result["detected_terms"] == ["economy rate"]
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["question"] == "Explain economy rate."
+    assert sent["sport"] == "Cricket"
+    assert sent["explanation_level"] == "beginner"
+    assert sent["context"]["selected_text"] == (
+        "That was a good economy rate from the bowler."
+    )
+    assert "average runs a bowler gives away per over" in str(sent["context"])
+    assert "Stay strictly on topic" in fake_client.payload["messages"][0]["content"]
+
+
+def test_sport_question_without_matched_terms_still_uses_groq(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "I cannot identify a current match winner because no live match data is connected."
+                        }
+                    }
+                ]
+            }
+
+    class FakeClient:
+        payload: dict[str, Any] | None = None
+
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def post(self, *_: object, **kwargs: Any) -> FakeResponse:
+            self.payload = kwargs["json"]
+            return FakeResponse()
+
+    fake_client = FakeClient()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(sports.httpx, "AsyncClient", lambda **_: fake_client)
+    response = client.post(
+        "/api/sports/football/ask",
+        json={"question": "Who is winning this match?", "level": "expert"},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["mode"] == "Groq AI-generated sport answer"
+    assert result["answer"].startswith("I cannot identify")
+    assert result["evidence"] == []
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["question"] == "Who is winning this match?"
+    assert sent["sport"] == "Football"
+    assert sent["explanation_level"] == "expert"
+    assert sent["context"]["match_context_available"] is False
 
 
 def test_audio_transcription_requires_consent_and_provider_key(
@@ -172,13 +362,18 @@ def test_audio_transcription_forwards_consenting_upload_and_returns_transcript(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeResponse:
+        def __init__(self, body: dict[str, Any]) -> None:
+            self.body = body
+
         def raise_for_status(self) -> None:
             return None
 
-        def json(self) -> dict[str, str]:
-            return {"text": "The counter-press created a chance."}
+        def json(self) -> dict[str, Any]:
+            return self.body
 
     class FakeClient:
+        chat_payload: dict[str, Any] | None = None
+
         async def __aenter__(self) -> "FakeClient":
             return self
 
@@ -186,13 +381,30 @@ def test_audio_transcription_forwards_consenting_upload_and_returns_transcript(
             return None
 
         async def post(self, url: str, **kwargs: Any) -> FakeResponse:
-            assert url.endswith("/audio/transcriptions")
-            assert kwargs["headers"] == {"Authorization": "Bearer test-key"}
-            assert kwargs["files"]["file"][1] == b"permitted audio"
-            return FakeResponse()
+            if url.endswith("/audio/transcriptions"):
+                assert kwargs["headers"] == {"Authorization": "Bearer test-key"}
+                assert kwargs["files"]["file"][1] == b"permitted audio"
+                return FakeResponse({"text": "The counter-press created a chance."})
+            assert url.endswith("/chat/completions")
+            self.chat_payload = kwargs["json"]
+            return FakeResponse(
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": (
+                                    "A counter-press is an attempt to win the ball "
+                                    "back immediately after losing it."
+                                )
+                            }
+                        }
+                    ]
+                }
+            )
 
+    fake_client = FakeClient()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setattr(sports.httpx, "AsyncClient", lambda **_: FakeClient())
+    monkeypatch.setattr(sports.httpx, "AsyncClient", lambda **_: fake_client)
     response = client.post(
         "/api/commentary/transcribe?sport=football&level=beginner",
         content=b"permitted audio",
@@ -206,7 +418,13 @@ def test_audio_transcription_forwards_consenting_upload_and_returns_transcript(
     result = response.json()
     assert result["transcript"] == "The counter-press created a chance."
     assert result["detected_terms"] == ["counter-press"]
+    assert result["ai_mode"] == "Groq AI-generated commentary explanation"
+    assert result["answer"].startswith("A counter-press is an attempt")
     assert result["audio_stored"] is False
+    sent = json.loads(fake_client.chat_payload["messages"][1]["content"])
+    assert sent["sport"] == "Football"
+    assert sent["explanation_level"] == "beginner"
+    assert sent["context"]["selected_text"] == result["transcript"]
 
 
 def test_football_goal_events_rank_lead_change_and_late_equalizer(

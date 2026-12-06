@@ -11,5 +11,3 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      - key: MATCHMIND_OLLAMA_ENABLED
-        value: "false"

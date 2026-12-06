@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -48,7 +49,7 @@ def test_ai_status_reports_groq_configuration(client: TestClient) -> None:
     result = response.json()
     assert result["groq_enabled"] is False
     assert result["groq_model"] == "openai/gpt-oss-20b"
-    assert "cannot supply scores" in result["note"]
+    assert "No canned answer" in result["note"]
 
 
 def test_player_comparison_uses_only_two_players_in_current_replay(
@@ -66,10 +67,11 @@ def test_player_comparison_uses_only_two_players_in_current_replay(
         players[0]["name"],
         players[1]["name"],
     ]
-    assert result["insights"]
-    assert result["all_verified_insights"] == result["insights"]
-    assert result["mode"] == "verified deterministic comparison"
-    assert "not configured" in result["ai_warning"]
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
+    assert result["mode"] == "Groq unavailable"
+    assert "GROQ_API_KEY" in result["ai_warning"]
 
 
 def test_player_comparison_rejects_same_or_unavailable_players(
@@ -89,7 +91,7 @@ def test_player_comparison_rejects_same_or_unavailable_players(
     assert missing.status_code == 404
 
 
-def test_groq_can_only_select_server_generated_insights(
+def test_groq_generates_player_comparison_from_verified_context(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -100,11 +102,13 @@ def test_groq_can_only_select_server_generated_insights(
         def json(self) -> dict[str, object]:
             return {
                 "choices": [
-                    {"message": {"content": '{"ids":["higher_runs"]}'}}
+                    {"message": {"content": "Player A scored more runs from fewer balls."}}
                 ]
             }
 
     class FakeClient:
+        payload: dict[str, object] | None = None
+
         async def __aenter__(self) -> "FakeClient":
             return self
 
@@ -114,25 +118,37 @@ def test_groq_can_only_select_server_generated_insights(
         async def post(self, *args: object, **kwargs: object) -> FakeResponse:
             assert args and kwargs
             assert args[0] == "https://api.groq.com/openai/v1/chat/completions"
+            self.payload = kwargs["json"]
             return FakeResponse()
 
+    fake_client = FakeClient()
     players = client.get("/api/players/analysis").json()["players"]
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setattr(player_analysis.ai.httpx, "AsyncClient", lambda **_: FakeClient())
+    monkeypatch.setattr(player_analysis.ai.httpx, "AsyncClient", lambda **_: fake_client)
 
     response = client.post(
         "/api/players/compare",
-        json={"player_a": players[0]["name"], "player_b": players[1]["name"]},
+        json={
+            "player_a": players[0]["name"],
+            "player_b": players[1]["name"],
+            "question": "Compare their scoring rates.",
+            "level": "expert",
+        },
     )
 
     assert response.status_code == 200
     result = response.json()
-    assert result["mode"] == "Groq-selected verified insights"
-    assert [insight["id"] for insight in result["insights"]] == ["higher_runs"]
-    assert result["insights"][0] in result["all_verified_insights"]
+    assert result["mode"] == "Groq AI-generated player comparison"
+    assert result["answer"] == "Player A scored more runs from fewer balls."
+    assert result["ai_warning"] is None
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["question"] == "Compare their scoring rates."
+    assert sent["sport"] == "cricket"
+    assert sent["explanation_level"] == "expert"
+    assert len(sent["context"]["players"]) == 2
 
 
-def test_invalid_groq_selection_falls_back_to_verified_insights(
+def test_failed_player_comparison_does_not_show_a_template_fallback(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -141,11 +157,7 @@ def test_invalid_groq_selection_falls_back_to_verified_insights(
             return None
 
         def json(self) -> dict[str, object]:
-            return {
-                "choices": [
-                    {"message": {"content": '{"ids":["invented_stat"]}'}}
-                ]
-            }
+            raise ValueError("Malformed Groq response")
 
     class FakeClient:
         async def __aenter__(self) -> "FakeClient":
@@ -170,45 +182,8 @@ def test_invalid_groq_selection_falls_back_to_verified_insights(
 
     assert response.status_code == 200
     result = response.json()
-    assert result["mode"] == "verified deterministic comparison"
-    assert result["insights"] == result["all_verified_insights"]
-    assert "Groq could not select evidence" in result["ai_warning"]
-
-
-def test_empty_groq_selection_does_not_hide_verified_insights(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, object]:
-            return {"choices": [{"message": {"content": '{"ids":[]} '}}]}
-
-    class FakeClient:
-        async def __aenter__(self) -> "FakeClient":
-            return self
-
-        async def __aexit__(self, *_: object) -> None:
-            return None
-
-        async def post(self, *args: object, **kwargs: object) -> FakeResponse:
-            assert args and kwargs
-            assert args[0] == "https://api.groq.com/openai/v1/chat/completions"
-            return FakeResponse()
-
-    players = client.get("/api/players/analysis").json()["players"]
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setattr(player_analysis.ai.httpx, "AsyncClient", lambda **_: FakeClient())
-
-    response = client.post(
-        "/api/players/compare",
-        json={"player_a": players[0]["name"], "player_b": players[1]["name"]},
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
     )
-
-    assert response.status_code == 200
-    result = response.json()
-    assert result["mode"] == "verified deterministic comparison"
-    assert result["insights"] == result["all_verified_insights"]
-    assert "no insight IDs" in result["ai_warning"]
+    assert result["mode"] == "Groq unavailable"
+    assert "ValueError" in result["ai_warning"]

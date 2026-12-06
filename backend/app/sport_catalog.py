@@ -57,7 +57,7 @@ SPORTS: dict[str, dict[str, Any]] = {
         ],
         "metrics": {
             "strike_rate": "Batter runs per 100 balls faced; context and sample size matter.",
-            "economy": "Bowler runs conceded per six legal balls.",
+            "economy": "A bowler's economy rate is the average runs conceded per over, based on six legal balls.",
             "required_rate": "Runs still needed per remaining over in a chase.",
             "dot_ball_rate": "Share of legal balls that score no batter or wide/no-ball runs.",
             "boundary_share": "Share of a batter's runs scored in fours and sixes.",

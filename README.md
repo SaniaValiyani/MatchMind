@@ -10,17 +10,17 @@ MatchMind is an attention-aware cricket companion prototype. It replays a real h
 - **Browser alerts:** Click **Enable alerts** in the header and allow permission to receive WATCH NOW notifications in another tab. If permission was blocked, change this site's Notifications setting in your browser and retry. Alerts use the site's service worker and require localhost or HTTPS; keep MatchMind open. This is not a push service for a closed browser.
 - **Tactical reads:** Illustrative field-setting ideas explain possible responses to spin, pace, and chase pressure. The historical data does not record actual field placements or bowling styles.
 - **Cricket replay centre:** Opening the Cricket page resumes a paused replay automatically; commentary and glossary meanings update with each recorded delivery (about every eight seconds while connected). Pause, reset, and manual next-ball controls remain available. One WebSocket connection advances the replay and broadcasts each delivery to other open tabs.
-- **Catch-up:** Select overs and get a summary calculated from recorded deliveries, including the score change and key moments. Optional local Qwen can prioritize verified facts; it does not generate match facts.
-- **Match assistant:** Answers use verified values from the local match data. Optional Ollama/Qwen3 can select from a whitelist of fact IDs; the server—not the model—renders the answer.
-- **Player and fantasy analysis:** Batter runs, balls, strike rate, and transparent prototype batting points for lineup decisions. Player reads and head-to-head comparisons explain strike rate and boundary contribution from recorded deliveries; optional Groq selects only from server-generated, validated insight IDs.
-- **Multi-sport workbench:** Sport-specific rules, terminology, metrics, and event definitions for football, cricket, basketball, tennis, Formula 1, badminton, and Kabaddi. Select a returned football match, NBA game, or historical F1 session to open its match dashboard. After loading NBA games, scores are checked about once a minute while that dashboard remains open. Other sports have an optional local sample replay with a scoreboard, event timeline, player contributions, catch-up summary, and automatically explained glossary terms. Every sample event is fictional and explicitly labelled.
+- **Catch-up:** Select overs and get a Groq-generated summary grounded in recorded deliveries and calculated match facts. If Groq is unavailable, the UI clearly reports that an AI answer could not be generated.
+- **Match assistant:** Groq generates answers from the exact question, verified replay facts, and relevant cricket reference material. No canned answer is used when AI is unavailable.
+- **Player and fantasy analysis:** Batter runs, balls, strike rate, and transparent prototype batting points for lineup decisions. Player metrics are deterministic calculations; Groq generates requested head-to-head explanations from those verified metrics.
+- **Multi-sport workbench:** Sport-specific rules, terminology, metrics, and event definitions for football, cricket, basketball, tennis, Formula 1, badminton, and Kabaddi. Select a returned football match, NBA game, or historical F1 session to open its match dashboard. After loading NBA games, scores are checked about once a minute while that dashboard remains open. Other sports have an optional local sample replay with a scoreboard, event timeline, player contributions, and Groq-generated commentary. Every sample event is fictional and explicitly labelled.
 - **Rules and regulations:** Each sport dashboard includes a concise guide to the requested playing regulations, with governing-body references and a reminder that event rules can vary.
 - **Sports records:** Sport pages with curated records show the competition/format, record value, holder, date/event, and source link. These are reference facts, not live API data; career records can change, so use the linked sources for current standings.
 - **Sport navigation:** The home page links to separate Cricket, Football, Basketball, Tennis, Formula 1, Badminton, and Kabaddi pages in the sidebar. Sport pages focus on match tools and insights; historical and simulated data remain clearly labelled.
-- **Catch-up action:** Cricket's **Catch me up** and **Grounded summary** buttons summarize the selected over range. Other-sport sample dashboards summarize only the fictional events already played in that sample.
-- **Commentary explainer:** There is no live commentary stream connected. Cricket narration is generated from each recorded historical ball; other-sport sample replays generate fictional commentary. Fans can paste or dictate commentary with browser-supported microphone speech recognition, or upload permitted audio, for explanations at beginner, intermediate, or expert level. Voice input is user-started, may be processed by the browser's speech service, and requires permission; it does not capture a broadcast automatically. Optional Groq selects only terms found in supplied commentary; glossary definitions remain server-authored.
-- **Permitted audio transcription:** With explicit consent and a backend Groq key, audio up to 25 MB can be transcribed using Groq Whisper and passed through the same glossary. MatchMind does not persist the upload.
-- **Ask MatchMind:** Cricket questions use verified current replay facts. Other sports can answer matched glossary, rule, and metric questions; they do not have live match context unless a provider feed is explicitly connected.
+- **Catch-up action:** Cricket's **Catch me up** and **AI summary** buttons ask Groq to summarize the selected over range using verified event data.
+- **Commentary explainer:** There is no live commentary stream connected. Commentary for historical cricket deliveries and fictional sample events is generated by Groq from structured event facts. Fans can paste or dictate exact commentary text with browser-supported microphone speech recognition, or upload permitted audio, for Groq-generated explanations at beginner, intermediate, or expert level. Voice input is user-started, may be processed by the browser's speech service, and requires permission; it does not capture a broadcast automatically.
+- **Permitted audio transcription:** With explicit consent and a backend Groq key, audio up to 25 MB can be transcribed using Groq Whisper and passed to Groq for an explanation. MatchMind does not persist the upload.
+- **Ask MatchMind:** Cricket questions use verified current replay facts and relevant cricket references. Other sports use Groq with sport-specific references; they do not have live match context unless a provider feed is explicitly connected.
 - **Momentum analysis:** Pandas/NumPy calculate recent-over trends from deliveries already reached in the replay. Scikit-learn IsolationForest marks exploratory outliers only; this unvalidated model never triggers alerts.
 - **Comfortable viewing:** A softer, lower-glare color palette and larger text can be toggled in the header.
 - **SQLite:** Cricsheet deliveries and simulation state persist locally and reset to a seeded starting point with the reset control.
@@ -31,7 +31,7 @@ MatchMind is an attention-aware cricket companion prototype. It replays a real h
 ```text
 frontend/  React + Vite single-page app
     │ REST + WebSocket
-backend/   FastAPI API, contextual event rules, sport profiles, optional Groq/Ollama evidence selection
+backend/   FastAPI API, contextual event rules, sport profiles, Groq-generated answers
     │
 SQLite     deterministic simulated delivery feed and simulation cursor
 ```
@@ -66,11 +66,10 @@ Audio transcription is optional and disabled without a backend `GROQ_API_KEY`. T
 - Python 3.11 (a project-local `.venv` is recommended)
 - Node.js and npm
 - Git
-- Optional local AI: Ollama and `qwen3:4b`
-- Optional Groq API key for evidence selection and audio transcription
+- Optional Groq API key for generated answers and audio transcription
 - Optional BALLDONTLIE API key for NBA game listings
 
-No paid API or service is required to run the local demo. The API works without Ollama.
+The deterministic replay and calculation features work without a Groq key. AI answer features require `GROQ_API_KEY` and report an explicit unavailable status if it is missing or the provider fails.
 
 ## Run locally (PowerShell)
 
@@ -118,23 +117,9 @@ Set-Location -LiteralPath 'D:\vs code\MatchMind\frontend'
 npm run build
 ```
 
-## Optional local Qwen3 fact selection
+## Groq-generated answers
 
-The verified assistant works without a model. To enable the optional local fact-selector, first install Ollama from its official Windows installer, then run:
-
-```powershell
-ollama pull qwen3:4b
-$env:MATCHMIND_OLLAMA_ENABLED = 'true'
-$env:MATCHMIND_OLLAMA_MODEL = 'qwen3:4b'
-Set-Location -LiteralPath 'D:\vs code\MatchMind'
-& '.\.venv\Scripts\python.exe' -m uvicorn app.main:app --app-dir '.\backend' --env-file '.\backend\.env' --reload --host 127.0.0.1 --port 8000
-```
-
-Ollama must remain running locally. The model can only select precomputed fact IDs; the API validates those IDs and constructs the factual answer. If the model is unavailable, the API reports a warning and returns the verified deterministic answer.
-
-## Optional Groq features
-
-Player comparison works without a Groq key and returns deterministic analysis from the recorded replay. To enable Groq to prioritize verified comparison insights, set the key in the backend process environment (never in Vite or frontend code):
+Set `GROQ_API_KEY` in the backend process environment (never in Vite or frontend code) to enable commentary explanations and event commentary, sport Q&A, cricket match answers and catch-ups, player comparisons, and audio transcription:
 
 ```powershell
 Set-Location -LiteralPath 'D:\vs code\MatchMind'
@@ -143,7 +128,7 @@ Set-Location -LiteralPath 'D:\vs code\MatchMind'
 
 Put `GROQ_API_KEY` in `backend\.env` before starting the API; do not paste it into frontend code or commit it.
 
-Groq is used as an evidence selector for player insights, commentary glossary terms, catch-up summaries, and match-assistant facts. The server calculates the facts and writes the displayed factual content; Groq cannot introduce scores, events, or statistics. If the key is missing or the provider is unavailable, the API returns verified deterministic content with a warning.
+All answer and explanation endpoints send the question or exact selected text, sport, requested level where applicable, and relevant verified context to Groq. If the key is missing or the provider fails, the API returns an explicit AI-unavailable message and warning; it does not substitute a hardcoded explanation.
 
 The same backend key enables Whisper transcription (`GROQ_WHISPER_MODEL` defaults to `whisper-large-v3-turbo`). Audio is sent to Groq only after explicit user consent. Groq account limits and model availability can change; transcription returns a clear error if the key or provider is unavailable.
 
@@ -155,14 +140,13 @@ For a Render deployment, add keys in the service's Environment dashboard; never 
 
 | Variable | Required? | Used when |
 |---|---|---|
-| `GROQ_API_KEY` | Optional | Backend evidence selection for player comparisons, commentary text, sport Q&A, catch-up, and the cricket assistant. The same key authorizes Groq Whisper when a user submits audio with explicit consent. Without it, text features use verified deterministic results (or optional local Ollama for match fact selection); audio transcription is unavailable. |
-| `GROQ_MODEL` | Optional; defaults to `openai/gpt-oss-20b` | Selects the Groq chat model for the evidence-selection calls above. This is a model name, not a key. |
+| `GROQ_API_KEY` | Optional | Backend-generated commentary, sport Q&A, cricket answers and catch-ups, player comparisons, and Groq Whisper when a user submits audio with explicit consent. Without it, AI answers are unavailable; deterministic calculations remain available. |
+| `GROQ_MODEL` | Optional; defaults to `openai/gpt-oss-20b` | Selects the Groq chat model used to generate answers. This is a model name, not a key. |
 | `GROQ_WHISPER_MODEL` | Optional; defaults to `whisper-large-v3-turbo` | Selects the Groq transcription model only when consented audio is submitted. |
 | `BALLDONTLIE_API_KEY` | Optional; needed only for NBA game listings | Sent by the backend when someone loads basketball games and for the automatic score refresh while that dashboard is open. Refreshes are cached and limited to about one request per minute. The free tier does not include player box scores. |
 | `MATCHMIND_OPENF1_USE_APPROVED` | No key; defaults to disabled | Set to `true` only after you have permission for your public use. It enables on-demand historical F1 session lookups. |
 | `MATCHMIND_CORS_ORIGINS` | Recommended in production | Comma-separated frontend origins, for example `https://your-app.vercel.app`. Sets allowed browser origins for REST and verifies WebSocket origins; this is not API authentication. If unset, the API allows all origins for easier local development. |
 | `VITE_API_BASE_URL` | Required for a separate Vercel frontend | Public Render API base URL, for example `https://your-api.onrender.com`. This is a URL, not a secret, and is embedded in the frontend build. |
-| `MATCHMIND_OLLAMA_ENABLED` | Optional; keep `false` on Render | Enables local Ollama fact selection. It needs Ollama running on the same machine and is not useful for a normal Render deployment. |
 
 Football (OpenLigaDB) and historical cricket (bundled Cricsheet) require **no key**. OpenF1 historical lookups require permission but no API key; the permission switch is off by default. Tennis and badminton currently have no connected free live-data API, so their clearly labelled sample replays require no key. No TheSportsDB or badminton API key is used because those feeds are not integrated. Never put `GROQ_API_KEY` or `BALLDONTLIE_API_KEY` in a `VITE_*` variable or commit either key to Git.
 
@@ -192,8 +176,9 @@ In Render, add backend variables in **Web Service → Environment**. In Vercel, 
 | POST | `/api/assistant` | Ask a match question grounded in local facts |
 | GET | `/api/sports` | Six sport profiles and availability notices |
 | GET | `/api/sports/{sport}` | Rules, regulations, events, metrics, terminology, and source status |
-| POST | `/api/sports/{sport}/ask` | Answer supported sport questions from matched curated evidence |
-| POST | `/api/commentary/explain` | Explain detected glossary terms at a selected level |
+| POST | `/api/sports/{sport}/ask` | Groq-generated sport answers with relevant curated evidence |
+| POST | `/api/commentary/explain` | Groq-generated explanation using exact text, sport, and selected level |
+| POST | `/api/commentary/event` | Groq-generated event commentary from structured event facts |
 | POST | `/api/commentary/transcribe?sport=...&level=...` | Consent-gated Groq Whisper transcription (25 MB max) |
 | GET | `/api/sports/football/matches` | On-demand OpenLigaDB football matchday results and contextual goal-event assessments |
 | GET | `/api/sports/basketball/games?date=YYYY-MM-DD` | BALLDONTLIE NBA game listings (API key required) |
@@ -210,9 +195,9 @@ In Render, add backend variables in **Web Service → Environment**. In Vercel, 
 The included [render.yaml](./render.yaml) and [frontend/vercel.json](./frontend/vercel.json) are deployment starting points. Create the GitHub repository first, push this source, then:
 
 1. **Render:** Create a new Blueprint from the GitHub repository. The API health check is `/api/health`. Free services can sleep and cold-start. The free filesystem is temporary, so the SQLite simulation may reset on restart; do not treat it as durable storage.
-2. **Render environment:** Keep `MATCHMIND_OLLAMA_ENABLED=false`. Add only the provider keys you intend to use. Once the Vercel URL exists, set `MATCHMIND_CORS_ORIGINS` to that origin. Optional feeds remain unavailable if their key/permission is absent.
+2. **Render environment:** Add only the provider keys you intend to use. Once the Vercel URL exists, set `MATCHMIND_CORS_ORIGINS` to that origin. Optional feeds remain unavailable if their key/permission is absent.
 3. **Vercel:** Import the same repository and set the project root directory to `frontend`. Add `VITE_API_BASE_URL` as the deployed Render API URL (for example `https://your-matchmind-api.onrender.com`), then deploy. Redeploy after changing that environment variable.
-4. **Verify:** Open the Vercel URL, use the sidebar to open a sport page, load provider games when enabled, and open a game dashboard. Also confirm the simulated cricket badge, pause/resume, Ask MatchMind, and the API health endpoint. Public users do not have access to your laptop's Ollama model; deterministic verified-data features remain available.
+4. **Verify:** Open the Vercel URL, use the sidebar to open a sport page, load provider games when enabled, and open a game dashboard. Also confirm the simulated cricket badge, pause/resume, Ask MatchMind, and the API health endpoint. Configure `GROQ_API_KEY` on the backend to enable generated answers; without it, AI features report that generation is unavailable.
 
 This checkout has deployment configuration but is not published yet. A public URL requires your GitHub, Render, and Vercel accounts and authorization; no credentials or paid services are included.
 
@@ -232,13 +217,13 @@ git push -u origin main
 
 ## Challenge submission (under 200 words)
 
-Sports fans multitask and miss the moments that can change a match. Score apps report events, but often do not explain which ones deserve attention. MatchMind is an attention-aware cricket companion: it replays a historical match, weighs events against the chase situation, and raises WATCH NOW alerts only for major or critical moments, with a clear explanation of why they matter. Fans can catch up on missed overs, ask questions grounded in recorded match facts, and inspect player performance and clearly labelled prototype fantasy points. Its hybrid design keeps scores and calculations in deterministic Python rules; optional local Qwen3 via Ollama can select only from verified facts, while the API renders the answer. The demo is a clearly labelled historical replay, requires no paid APIs, and does not claim live coverage.
+Sports fans multitask and miss the moments that can change a match. Score apps report events, but often do not explain which ones deserve attention. MatchMind is an attention-aware cricket companion: it replays a historical match, weighs events against the chase situation, and raises WATCH NOW alerts only for major or critical moments, with a clear explanation of why they matter. Fans can catch up on missed overs, ask questions grounded in recorded match facts, and inspect player performance and clearly labelled prototype fantasy points. Scores and calculations remain deterministic; Groq generates answers from the verified context supplied by the API, with an explicit unavailable response if the provider is not configured. The demo is a clearly labelled historical replay and does not claim live coverage.
 
 ## Limitations and next steps
 
 - Replace the synthetic fixture with a licensed/appropriately attributed Cricsheet data importer; verify its current terms before redistribution.
 - Add historical labeled match data and evaluate a significance model against a held-out set before claiming ML accuracy.
 - Add an innings-one scorecard and richer partnership/player bowling analysis.
-- Keep any future local model optional; a hosted public demo uses deterministic responses and has no access to the developer's local Ollama.
+- Configure Groq on the backend when generated answers are required; never expose its key in the frontend.
 - Use durable storage only if a future deployment requires it; free-tier SQLite storage can be ephemeral.
 - Add licensed live data and full match-specific Ask MatchMind, catch-up, player comparisons, and validated alert models for sports that currently expose only glossary or limited schedule data.

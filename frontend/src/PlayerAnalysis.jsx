@@ -23,6 +23,7 @@ export default function PlayerAnalysis({ currentBall }) {
   const [question, setQuestion] = useState(
     "Compare their batting contributions and explain the main differences.",
   );
+  const [level, setLevel] = useState("beginner");
   const [comparison, setComparison] = useState(null);
   const [loading, setLoading] = useState(true);
   const [comparing, setComparing] = useState(false);
@@ -63,7 +64,7 @@ export default function PlayerAnalysis({ currentBall }) {
     try {
       setComparison(await request("/api/players/compare", {
         method: "POST",
-        body: JSON.stringify({ player_a: playerA, player_b: playerB, question }),
+        body: JSON.stringify({ player_a: playerA, player_b: playerB, question, level }),
       }));
     } catch (problem) {
       setError(problem.message);
@@ -115,6 +116,14 @@ export default function PlayerAnalysis({ currentBall }) {
                 {players.map((player) => <option key={player.name}>{player.name}</option>)}
               </select>
             </label>
+            <label>
+              Explanation level
+              <select value={level} onChange={(event) => setLevel(event.target.value)}>
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="expert">Expert</option>
+              </select>
+            </label>
             <button
               className="button button-primary"
               onClick={compare}
@@ -142,12 +151,9 @@ export default function PlayerAnalysis({ currentBall }) {
                   </div>
                 ))}
               </div>
-              <ul>
-                {comparison.insights.map((insight) => <li key={insight.id}>{insight.text}</li>)}
-              </ul>
+              <p>{comparison.answer}</p>
               <small>
-                Snapshot when the comparison ran. {comparison.mode}. Relative to these
-                two innings only; no league-average grading. {comparison.ai_warning || ""}
+                Snapshot when the comparison ran. {comparison.mode}. {comparison.ai_warning || ""}
               </small>
             </div>
           )}

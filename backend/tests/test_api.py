@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -11,15 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.data import DELIVERIES, START_CURSOR  # noqa: E402
 from app.main import app  # noqa: E402
-from app import main as match_api  # noqa: E402
+from app import ai, main as match_api  # noqa: E402
 from app import store  # noqa: E402
-from app import ollama  # noqa: E402
 
 
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(store, "_database_path", lambda: tmp_path / "test.sqlite")
-    monkeypatch.setenv("MATCHMIND_OLLAMA_ENABLED", "false")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with TestClient(app) as test_client:
         yield test_client
 
@@ -112,8 +112,11 @@ def test_catchup_uses_recorded_score_progression(client: TestClient) -> None:
     assert result["verified_facts"]["deliveries"] == 4
     assert result["verified_facts"]["score_at_end"] == DELIVERIES[START_CURSOR - 1]["total"]
     assert result["simulated"] is True
-    assert result["ai_mode"] == "verified data summary"
-    assert result["ai_summary"]
+    assert result["ai_mode"] == "Groq unavailable"
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
+    assert "GROQ_API_KEY" in result["ai_warning"]
 
 
 def test_assistant_answers_from_match_facts(client: TestClient) -> None:
@@ -121,10 +124,106 @@ def test_assistant_answers_from_match_facts(client: TestClient) -> None:
 
     assert response.status_code == 200
     result = response.json()
-    assert str(result["facts"]["runs_needed"]) in result["answer"]
-    assert str(result["facts"]["balls_left"]) in result["answer"]
-    assert result["mode"] == "verified deterministic response"
+    assert result["answer"] == (
+        "AI response unavailable. Check the Groq configuration and try again."
+    )
+    assert result["mode"] == "Groq unavailable"
+    assert "GROQ_API_KEY" in result["ai_warning"]
     assert result["simulated"] is True
+
+
+def test_assistant_returns_natural_language_answer_from_groq(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {"choices": [{"message": {"content": "Punjab need 62 from 26 balls."}}]}
+
+    class FakeClient:
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def post(self, *_: object, **__: object) -> FakeResponse:
+            return FakeResponse()
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(ai.httpx, "AsyncClient", lambda **_: FakeClient())
+
+    response = client.post("/api/assistant", json={"question": "How is the chase going?"})
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["answer"] == "Punjab need 62 from 26 balls."
+    assert result["mode"] == "Groq AI answer (verified cricket context)"
+    assert result["ai_warning"] is None
+    assert result["facts"]["leading_batters"]
+    assert result["facts"]["latest_wicket"]["player_out"]
+
+
+def test_assistant_provides_verified_cricket_definition_to_groq(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                "Economy rate is the average runs a bowler concedes "
+                                "per over, based on six legal balls."
+                            )
+                        }
+                    }
+                ]
+            }
+
+    class FakeClient:
+        payload: dict[str, Any] | None = None
+
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def post(self, *_: object, **kwargs: Any) -> FakeResponse:
+            self.payload = kwargs["json"]
+            return FakeResponse()
+
+    fake_client = FakeClient()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(ai.httpx, "AsyncClient", lambda **_: fake_client)
+
+    response = client.post(
+        "/api/assistant",
+        json={"question": "What does economy mean in cricket?"},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["mode"] == "Groq AI answer (verified cricket context)"
+    assert result["answer"].startswith("Economy rate is")
+    assert result["facts"]["cricket_reference"]["metrics"]["economy"] == (
+        "A bowler's economy rate is the average runs conceded per over, "
+        "based on six legal balls."
+    )
+    assert "do not add unrelated topics" in fake_client.payload["messages"][0]["content"].lower()
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["question"] == "What does economy mean in cricket?"
+    assert sent["sport"] == "cricket"
+    assert "economy" in sent["context"]["cricket_reference"]["metrics"]
 
 
 def test_invalid_catchup_range_is_rejected(client: TestClient) -> None:
@@ -133,7 +232,7 @@ def test_invalid_catchup_range_is_rejected(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_local_model_can_only_select_verified_fact_ids(
+def test_groq_generates_catchup_from_recorded_events(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -141,91 +240,38 @@ def test_local_model_can_only_select_verified_fact_ids(
         def raise_for_status(self) -> None:
             return None
 
-        def json(self) -> dict[str, str]:
-            return {"response": '{"fact_ids":["runs_needed"]}'}
+        def json(self) -> dict[str, Any]:
+            return {
+                "choices": [
+                    {"message": {"content": "The over added 8 runs and no wickets."}}
+                ]
+            }
 
     class FakeClient:
+        payload: dict[str, Any] | None = None
+
         async def __aenter__(self) -> "FakeClient":
             return self
 
         async def __aexit__(self, *_: object) -> None:
             return None
 
-        async def post(self, *_: object, **__: object) -> FakeResponse:
+        async def post(self, *args: object, **kwargs: Any) -> FakeResponse:
+            assert args and kwargs
+            self.payload = kwargs["json"]
             return FakeResponse()
 
-    monkeypatch.setenv("MATCHMIND_OLLAMA_ENABLED", "true")
-    monkeypatch.setattr(ollama.httpx, "AsyncClient", lambda **_: FakeClient())
-
-    response = client.post("/api/assistant", json={"question": "What is needed?"})
-
-    assert response.status_code == 200
-    result = response.json()
-    assert result["selected_fact_ids"] == ["runs_needed"]
-    assert result["mode"] == "Qwen-selected verified facts"
-    assert str(result["facts"]["runs_needed"]) in result["answer"]
-
-
-def test_local_model_cannot_add_unverified_fact_ids(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, str]:
-            return {"response": '{"fact_ids":["invented_score"]}'}
-
-    class FakeClient:
-        async def __aenter__(self) -> "FakeClient":
-            return self
-
-        async def __aexit__(self, *_: object) -> None:
-            return None
-
-        async def post(self, *_: object, **__: object) -> FakeResponse:
-            return FakeResponse()
-
-    monkeypatch.setenv("MATCHMIND_OLLAMA_ENABLED", "true")
-    monkeypatch.setattr(ollama.httpx, "AsyncClient", lambda **_: FakeClient())
-
-    response = client.post("/api/assistant", json={"question": "What is needed?"})
-
-    assert response.status_code == 200
-    result = response.json()
-    assert result["selected_fact_ids"] is None
-    assert result["mode"] == "verified deterministic response"
-    assert result["ai_warning"].startswith("Local AI unavailable")
-
-
-def test_local_model_catchup_selects_only_verified_summary_facts(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, str]:
-            return {"response": '{"fact_ids":["match_situation"]}'}
-
-    class FakeClient:
-        async def __aenter__(self) -> "FakeClient":
-            return self
-
-        async def __aexit__(self, *_: object) -> None:
-            return None
-
-        async def post(self, *_: object, **__: object) -> FakeResponse:
-            return FakeResponse()
-
-    monkeypatch.setenv("MATCHMIND_OLLAMA_ENABLED", "true")
-    monkeypatch.setattr(ollama.httpx, "AsyncClient", lambda **_: FakeClient())
+    fake_client = FakeClient()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(ai.httpx, "AsyncClient", lambda **_: fake_client)
 
     response = client.post("/api/catchup", json={"from_over": 15, "to_over": 16})
 
     assert response.status_code == 200
     result = response.json()
-    assert result["ai_mode"] == "Qwen-selected verified facts"
-    assert result["ai_summary"] == result["situation_change"]
+    assert result["ai_mode"] == "Groq AI-generated match catch-up"
+    assert result["answer"] == "The over added 8 runs and no wickets."
+    sent = json.loads(fake_client.payload["messages"][1]["content"])
+    assert sent["sport"] == "cricket"
+    assert sent["context"]["selected_period"] == {"from_over": 15, "to_over": 16}
+    assert sent["context"]["recorded_events"]

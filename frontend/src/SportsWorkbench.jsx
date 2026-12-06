@@ -40,81 +40,91 @@ const DEMO_REPLAYS = {
     teams: ["Harbor Athletic", "North City"],
     startScore: "0 - 0",
     events: [
-      { period: "18′", score: "1 - 0", player: "Harbor #9", contribution: "1 goal", commentary: "Harbor #9 scores after the team's counter-press wins possession; Harbor Athletic lead 1–0." },
-      { period: "52′", score: "1 - 1", player: "North #10", contribution: "1 goal", commentary: "North #10 finishes a set piece to equalise for North City." },
-      { period: "81′", score: "2 - 1", player: "Harbor #8", contribution: "1 goal", commentary: "Harbor #8 scores late; Harbor Athletic move back in front, 2–1." },
+      { period: "18′", score: "1 - 0", player: "Harbor #9", contribution: "1 goal" },
+      { period: "52′", score: "1 - 1", player: "North #10", contribution: "1 goal" },
+      { period: "81′", score: "2 - 1", player: "Harbor #8", contribution: "1 goal" },
     ],
   },
   basketball: {
     teams: ["Metro Comets", "Bay City Waves"],
     startScore: "0 - 0",
     events: [
-      { period: "Q1 · 04:32", score: "3 - 0", player: "Comets #4", contribution: "3 points", commentary: "Comets #4 makes a three-pointer on a fast break to open the scoring." },
-      { period: "Q2 · 06:10", score: "3 - 2", player: "Waves #11", contribution: "2 points · 1 assist", commentary: "Waves #11 finishes a fast break after a teammate's assist." },
-      { period: "Q4 · 00:48", score: "5 - 4", player: "Comets #22", contribution: "2 points · 1 rebound", commentary: "Comets #22 scores in the final minute after securing the rebound." },
+      { period: "Q1 · 04:32", score: "3 - 0", player: "Comets #4", contribution: "3 points" },
+      { period: "Q2 · 06:10", score: "3 - 2", player: "Waves #11", contribution: "2 points · 1 assist" },
+      { period: "Q4 · 00:48", score: "5 - 4", player: "Comets #22", contribution: "2 points · 1 rebound" },
     ],
   },
   tennis: {
     teams: ["Avery Quinn", "Morgan Blake"],
     startScore: "Sets 0–0 · Games 0–0",
     events: [
-      { period: "Set 1 · Game 1", score: "Sets 0–0 · Games 1–0", player: "Avery Quinn", contribution: "1 ace", commentary: "Avery Quinn serves an ace and holds the opening game." },
-      { period: "Set 1 · Game 6", score: "Sets 0–0 · Games 3–3", player: "Morgan Blake", contribution: "1 break point converted", commentary: "Morgan Blake converts a break point to level the set at three games each." },
-      { period: "Set 1 · Game 12", score: "Sets 1–0 · Games 7–5", player: "Avery Quinn", contribution: "1 set won", commentary: "Avery Quinn wins the deciding game after saving a set point and takes the first set, 7–5." },
+      { period: "Set 1 · Game 1", score: "Sets 0–0 · Games 1–0", player: "Avery Quinn", contribution: "1 ace" },
+      { period: "Set 1 · Game 6", score: "Sets 0–0 · Games 3–3", player: "Morgan Blake", contribution: "1 break point converted" },
+      { period: "Set 1 · Game 12", score: "Sets 1–0 · Games 7–5", player: "Avery Quinn", contribution: "1 set won" },
     ],
   },
   formula1: {
     teams: ["Demo Car 7", "Demo Car 12"],
     startScore: "Lap 1 · positions P1 / P2",
     events: [
-      { period: "Lap 4", score: "Positions P1 / P2", player: "Driver 12", contribution: "1 fastest lap", commentary: "Driver 12's delta is 0.2 seconds faster than the reference lap, setting the fastest lap so far." },
-      { period: "Lap 11", score: "Positions P2 / P1", player: "Driver 12", contribution: "1 overtake", commentary: "Driver 12 uses DRS to overtake for the lead in this sample race." },
-      { period: "Lap 18", score: "Positions P2 / P1", player: "Driver 7", contribution: "1 pit stop", commentary: "Driver 7 makes a pit stop and rejoins behind the leader after the rival's undercut." },
+      { period: "Lap 4", score: "Positions P1 / P2", player: "Driver 12", contribution: "1 fastest lap" },
+      { period: "Lap 11", score: "Positions P2 / P1", player: "Driver 12", contribution: "1 overtake" },
+      { period: "Lap 18", score: "Positions P2 / P1", player: "Driver 7", contribution: "1 pit stop" },
     ],
   },
   badminton: {
     teams: ["Rally Club A", "Rally Club B"],
     startScore: "Games 0–0 · Points 0–0",
     events: [
-      { period: "Game 1 · 8–7", score: "Games 0–0 · Points 9–7", player: "Player A", contribution: "1 rally winner", commentary: "Player A wins a long rally with a cross-court smash." },
-      { period: "Game 1 · 18–18", score: "Games 0–0 · Points 19–18", player: "Player B", contribution: "1 rally run", commentary: "Player B takes the next point to move within two of the game." },
-      { period: "Game 2 · 20–19", score: "Games 1–1 · Points 20–20", player: "Player A", contribution: "1 game point saved", commentary: "Player A saves a game point with a controlled drop shot." },
+      { period: "Game 1 · 8–7", score: "Games 0–0 · Points 9–7", player: "Player A", contribution: "1 rally winner" },
+      { period: "Game 1 · 18–18", score: "Games 0–0 · Points 19–18", player: "Player B", contribution: "1 rally run" },
+      { period: "Game 2 · 20–19", score: "Games 1–1 · Points 20–20", player: "Player A", contribution: "1 game point saved" },
     ],
   },
   kabaddi: {
     teams: ["North Warriors", "River Raiders"],
     startScore: "0 - 0",
     events: [
-      { period: "Raid 1", score: "1 - 0", player: "North #7", contribution: "1 raid point", commentary: "North #7 tags a defender and returns safely from the raid for one point." },
-      { period: "Raid 4", score: "1 - 2", player: "River #3", contribution: "1 successful tackle", commentary: "River's defense stops North #7 from returning, scoring a tackle point." },
-      { period: "Raid 8", score: "4 - 2", player: "North #7", contribution: "2 raid points", commentary: "North #7 tags two defenders and returns safely, shifting momentum with a multi-point raid." },
+      { period: "Raid 1", score: "1 - 0", player: "North #7", contribution: "1 raid point" },
+      { period: "Raid 4", score: "1 - 2", player: "River #3", contribution: "1 successful tackle" },
+      { period: "Raid 8", score: "4 - 2", player: "North #7", contribution: "2 raid points" },
     ],
   },
 };
 
 function DemoCommentary({ sport, event }) {
-  const [explanations, setExplanations] = useState([]);
-  const [notice, setNotice] = useState("");
+  const [commentary, setCommentary] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!event) return undefined;
     let active = true;
-    setExplanations([]);
-    setNotice("");
+    setCommentary(null);
+    setLoading(true);
     setError("");
-    request("/api/commentary/explain", {
+    request("/api/commentary/event", {
       method: "POST",
-      body: JSON.stringify({ sport, text: event.commentary, level: "beginner", use_ai: false }),
+      body: JSON.stringify({
+        sport,
+        level: "beginner",
+        event: {
+          teams: DEMO_REPLAYS[sport].teams,
+          period: event.period,
+          score: event.score,
+          player: event.player,
+          contribution: event.contribution,
+        },
+      }),
     })
       .then((result) => {
-        if (active) {
-          setExplanations(result.explanations || []);
-          setNotice(result.unknown_terms_notice || "");
-        }
+        if (active) setCommentary(result);
       })
       .catch((problem) => {
         if (active) setError(problem.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => { active = false; };
   }, [event, sport]);
@@ -122,11 +132,9 @@ function DemoCommentary({ sport, event }) {
   if (!event) return <p className="demo-commentary-empty">Commentary and jargon explanations will appear as the sample replay advances.</p>;
   return (
     <div className="demo-commentary" aria-live="polite">
-      <div className="demo-commentary-line"><Sparkles size={14} /><p>{event.commentary}</p></div>
+      <div className="demo-commentary-line"><Sparkles size={14} /><p>{commentary?.answer || (loading ? "Generating sample-event commentary…" : "")}</p></div>
       {error && <small className="sports-error" role="alert">{error}</small>}
-      {explanations.length ? explanations.map((item) => (
-        <p className="demo-jargon" key={item.term}><b>{item.term}</b><span>{item.explanation}</span></p>
-      )) : notice && <p className="demo-jargon">{notice}</p>}
+      {commentary && <small>{commentary.ai_mode}. {commentary.ai_warning || ""}</small>}
     </div>
   );
 }
@@ -135,7 +143,7 @@ function SampleSportReplay({ sport }) {
   const replay = DEMO_REPLAYS[sport];
   const [eventIndex, setEventIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [showCatchup, setShowCatchup] = useState(false);
+  const [showEventFacts, setShowEventFacts] = useState(false);
   const events = replay.events.slice(0, eventIndex);
   const currentEvent = events[events.length - 1] || null;
   const contributions = events.reduce((players, event) => {
@@ -155,7 +163,7 @@ function SampleSportReplay({ sport }) {
   function restart() {
     setEventIndex(0);
     setPlaying(true);
-    setShowCatchup(false);
+    setShowEventFacts(false);
   }
 
   return (
@@ -178,21 +186,21 @@ function SampleSportReplay({ sport }) {
           {playing ? <Pause size={14} /> : <Play size={14} />}{playing ? "Pause sample" : "Resume sample"}
         </button>
         <button className="button button-quiet" type="button" onClick={restart}><RotateCcw size={14} /> Replay sample</button>
-        <button className="text-button" type="button" onClick={() => setShowCatchup((value) => !value)}><Clock3 size={14} /> Catch me up</button>
+        <button className="text-button" type="button" onClick={() => setShowEventFacts((value) => !value)}><Clock3 size={14} /> Sample event facts</button>
       </div>
       <div className="sample-event-list">
         {events.length
           ? events.slice().reverse().map((event, index) => (
             <div className="sample-event" key={`${event.period}-${index}`}>
-              <span>{event.period}</span><p>{event.commentary}</p>
+              <span>{event.period}</span><p>{event.player} · {event.contribution} · {event.score}</p>
             </div>
           ))
           : <p className="demo-commentary-empty">The replay starts automatically and advances every eight seconds.</p>}
       </div>
-      {showCatchup && (
+      {showEventFacts && (
         <div className="sample-catchup" role="status">
           {events.length
-            ? `Sample summary: ${events.map((event) => event.commentary).join(" ")}`
+            ? events.map((event) => `${event.period}: ${event.player}, ${event.contribution}; score ${event.score}`).join(" | ")
             : "No sample events have occurred yet."}
         </div>
       )}
@@ -498,7 +506,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
         method: "POST",
         body: JSON.stringify({
           sport,
-          text: commentary.trim(),
+          text: commentary,
           level,
           question: "Explain the sport terms relevant to this commentary.",
         }),
@@ -523,8 +531,8 @@ export default function SportsWorkbench({ currentBall, sport }) {
         method: "POST",
         body: JSON.stringify(
           sport === "cricket"
-            ? { question: sportsQuestion.trim() }
-            : { question: sportsQuestion.trim(), level },
+            ? { question: sportsQuestion }
+            : { question: sportsQuestion, level },
         ),
       }));
     } catch (problem) {
@@ -849,8 +857,9 @@ export default function SportsWorkbench({ currentBall, sport }) {
           {sportsAnswer && (
             <div className="sports-answer">
               <p>{sportsAnswer.answer}</p>
+              <small>{sportsAnswer.mode}</small>
               {sportsAnswer.evidence?.length > 0 && (
-                <small>This answer uses glossary evidence, not match data.</small>
+                <small>This answer uses matched sport reference evidence, not current match data.</small>
               )}
               {sportsAnswer.ai_warning && <small>{sportsAnswer.ai_warning}</small>}
             </div>
@@ -970,11 +979,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
               {explanation && (
                 <div className="commentary-result">
                   {explanation.transcript && <blockquote>{explanation.transcript}</blockquote>}
-                  {explanation.explanations.length
-                    ? explanation.explanations.map((item) => (
-                      <p key={item.term}><b>{item.term}</b> {item.explanation}</p>
-                    ))
-                    : <p>{explanation.unknown_terms_notice}</p>}
+                  <p>{explanation.answer}</p>
                   <small>{explanation.ai_mode}. {explanation.ai_warning || explanation.audio_notice || ""}</small>
                 </div>
               )}

@@ -185,46 +185,36 @@ function HomePage({ match }) {
 }
 
 function LiveCommentary({ event, paused, completed }) {
-  const [glossary, setGlossary] = useState(null);
+  const [commentary, setCommentary] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const narration = useMemo(() => {
-    if (!event) return "";
-    const batter = event.player_out || event.batter || "The batter";
-    const score = `${event.total}/${event.wickets}`;
-    if (event.event_type === "wicket") {
-      return `${batter} is out in over ${event.over_label}. The batting side is now ${score}.`;
-    }
-    if (event.event_type === "six") {
-      return `${event.batter} hits a six in over ${event.over_label}, moving the score to ${score}.`;
-    }
-    if (event.event_type === "four") {
-      return `${event.batter} finds the boundary for four in over ${event.over_label}; the score is ${score}.`;
-    }
-    if (event.runs === 0 && event.legal) {
-      return `${event.batter} plays a dot ball in over ${event.over_label}. The score remains ${score}.`;
-    }
-    return `${event.batter} adds ${event.runs} run${event.runs === 1 ? "" : "s"} in over ${event.over_label}; the score is ${score}.`;
-  }, [event]);
-
   useEffect(() => {
-    if (!event || !narration) return undefined;
+    if (!event) return undefined;
     let active = true;
-    setGlossary(null);
+    setCommentary(null);
     setLoading(true);
     setError("");
-    request("/api/commentary/explain", {
+    request("/api/commentary/event", {
       method: "POST",
       body: JSON.stringify({
         sport: "cricket",
-        text: narration,
         level: "beginner",
-        use_ai: false,
+        event: {
+          event_type: event.event_type,
+          over: event.over_label,
+          batter: event.batter,
+          bowler: event.bowler,
+          runs: event.runs,
+          legal_delivery: event.legal,
+          wicket: event.wicket,
+          player_out: event.player_out,
+          score: `${event.total}/${event.wickets}`,
+        },
       }),
     })
       .then((result) => {
-        if (active) setGlossary(result);
+        if (active) setCommentary(result);
       })
       .catch((problem) => {
         if (active) setError(problem.message);
@@ -233,24 +223,20 @@ function LiveCommentary({ event, paused, completed }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [event?.ball, narration]);
+  }, [event?.ball]);
 
   if (!event) return null;
   return (
     <section className="live-commentary" aria-live="polite">
       <div className="live-commentary-heading">
-        <span className="panel-kicker">AUTOMATIC COMMENTARY · OVER {event.over_label}</span>
+        <span className="panel-kicker">GROQ COMMENTARY · OVER {event.over_label}</span>
         <span className="tiny-label">{paused ? "REPLAY PAUSED" : completed ? "REPLAY COMPLETE" : "AUTO-ADVANCING · ~8 SEC"}</span>
       </div>
-      <p>{narration}</p>
+      {loading && <p>Generating event commentary…</p>}
+      {commentary?.answer && <p>{commentary.answer}</p>}
       <div className="live-jargon">
-        {loading && <small>Finding glossary meanings…</small>}
         {error && <small className="sports-error" role="alert">{error}</small>}
-        {glossary?.explanations?.length > 0
-          ? glossary.explanations.map((item) => (
-            <div key={item.term}><b>{item.term}</b><span>{item.explanation}</span></div>
-          ))
-          : glossary && <small>{glossary.unknown_terms_notice}</small>}
+        {commentary && <small>{commentary.ai_mode}. {commentary.ai_warning || ""}</small>}
       </div>
     </section>
   );
@@ -727,11 +713,11 @@ function App() {
                   className="ai-chip"
                   type="button"
                   disabled={busy || catchupRange[1] <= catchupRange[0]}
-                  aria-label="Generate grounded summary for the selected overs"
-                  title="Generate a summary for the selected overs"
+                  aria-label="Generate an AI summary for the selected overs"
+                  title="Generate an AI summary for the selected overs"
                   onClick={loadCatchup}
                 >
-                  <Sparkles size={13} /> {busy ? "Building summary…" : "Grounded summary"}
+                  <Sparkles size={13} /> {busy ? "Generating summary…" : "AI summary"}
                 </button>
               </div>
               <p className="panel-description">Pick the overs you missed. We’ll recap the actual events and how the chase shifted.</p>
@@ -741,7 +727,7 @@ function App() {
                 <label>To over <select value={catchupRange[1]} onChange={(e) => setCatchupRange([catchupRange[0], Number(e.target.value)])}>{Array.from({ length: 20 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
                 <button className="button button-primary" disabled={busy || catchupRange[1] <= catchupRange[0]} onClick={loadCatchup}>{busy ? "Building…" : "Catch me up"} <ArrowUpRight size={15} /></button>
               </div>
-              {catchup && <div className="catchup-result"><div className="result-icon"><Sparkles size={17} /></div><div><h3>{catchup.headline}</h3><p>{catchup.situation_change}</p><div className="ai-summary"><strong>MATCH READ · {catchup.ai_mode}</strong><p>{catchup.ai_summary}</p>{catchup.ai_warning && <small>{catchup.ai_warning}</small>}</div>{catchup.key_moments.length > 0 && <ul>{catchup.key_moments.map((moment, index) => <li key={index}>{moment}</li>)}</ul>}<span className="fact-note"><Check size={13} /> Based on {catchup.verified_facts.deliveries} recorded deliveries · {catchup.boundaries} boundaries</span></div></div>}
+              {catchup && <div className="catchup-result"><div className="result-icon"><Sparkles size={17} /></div><div><h3>AI match catch-up</h3><p>{catchup.answer}</p><small>{catchup.ai_mode}. {catchup.ai_warning || ""}</small><span className="fact-note"><Check size={13} /> Based on {catchup.verified_facts.deliveries} recorded deliveries · {catchup.boundaries} boundaries</span></div></div>}
             </section>
 
             <section className="panel strategy-panel">
@@ -761,9 +747,9 @@ function App() {
             </section>
 
             <section className="panel assistant-panel">
-              <div className="panel-heading assistant-heading"><div><div className="panel-kicker">MATCHMIND ASSISTANT</div><h2><MessageCircle size={19} /> Ask about the match</h2></div><span className="online-indicator">GROUNDED</span></div>
-              <div className="assistant-intro"><div className="assistant-avatar"><Sparkles size={17} /></div><p>Answers are calculated from this match’s recorded demo data—not guessed.</p></div>
-              {answer && <div className="answer-card"><p>{answer.answer}</p><span><ShieldCheck size={12} /> Verified demo facts · {answer.mode}</span>{answer.ai_warning && <small className="ai-warning">{answer.ai_warning}</small>}</div>}
+            <div className="panel-heading assistant-heading"><div><div className="panel-kicker">MATCHMIND ASSISTANT</div><h2><MessageCircle size={19} /> Ask about the match</h2></div><span className="online-indicator">GROQ ROUTED</span></div>
+            <div className="assistant-intro"><div className="assistant-avatar"><Sparkles size={17} /></div><p>Groq answers from verified replay facts and cricket references. This is a simulated match.</p></div>
+            {answer && <div className="answer-card"><p>{answer.answer}</p><span><ShieldCheck size={12} /> {answer.mode}</span>{answer.ai_warning && <small className="ai-warning">{answer.ai_warning}</small>}</div>}
               <form className="ask-form" onSubmit={askAssistant}><input aria-label="Ask about the match" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask a question about this match…" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="loader" /> : <Send size={16} />}</button></form>
               <button className="suggestion" onClick={() => { setQuestion(initialQuestion); }}><span>Suggested</span> {initialQuestion} <ArrowDownRight size={13} /></button>
             </section>
