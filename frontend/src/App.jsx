@@ -48,6 +48,7 @@ const NAV_ITEMS = [
   { id: "tennis", label: "Tennis", icon: Activity, description: "Rules and match terminology" },
   { id: "formula1", label: "Formula 1", icon: Zap, description: "Permission-gated historical sessions" },
   { id: "badminton", label: "Badminton", icon: Activity, description: "Rules and match terminology" },
+  { id: "kabaddi", label: "Kabaddi", icon: ShieldCheck, description: "Raid strategy and match terminology" },
 ];
 
 function readPageFromHash() {
@@ -164,7 +165,7 @@ function HomePage({ match }) {
       <section className="home-sports">
         <div className="home-section-heading">
           <div><span className="panel-kicker">SPORTS</span><h2>Choose your dashboard</h2></div>
-          <span className="tiny-label">6 SPORT PAGES</span>
+          <span className="tiny-label">{NAV_ITEMS.filter((item) => item.id !== "home").length} SPORT PAGES</span>
         </div>
         <div className="sport-card-grid">
           {NAV_ITEMS.filter((item) => item.id !== "home").map((item) => {
@@ -597,7 +598,7 @@ function App() {
               );
             })}
           </nav>
-          <div className="sidebar-note">Sports data availability varies by provider. Demo and historical data are labelled.</div>
+          <div className="sidebar-note">Demo and historical sports data are clearly labelled.</div>
         </aside>
 
         <main className="page-content">
@@ -609,9 +610,9 @@ function App() {
               <div>
                 <div className="eyebrow"><span className="eyebrow-line" /> MATCHMIND SPORT PAGE</div>
                 <h1>{activeNavigationItem?.label} <span>dashboard.</span></h1>
-                <p className="welcome-subtitle">{activeNavigationItem?.description}. Match tools and source limitations are shown below.</p>
+                <p className="welcome-subtitle">{activeNavigationItem?.description}. Explore match tools and sport-specific insights below.</p>
               </div>
-              <div className="session-chip"><ShieldCheck size={15} /> Provider availability varies</div>
+              <div className="session-chip"><ShieldCheck size={15} /> SPORT-SPECIFIC TOOLS</div>
             </section>
             <SportsWorkbench currentBall={match.delivery_number} sport={page} />
           </>
@@ -774,7 +775,7 @@ function App() {
 
         <footer className="site-footer">
           <span>© 2026 MatchMind</span>
-          <span><span className="status-dot" /> {page === "cricket" || page === "home" ? "Historical cricket replay · no live coverage" : "Provider data · check sport dashboard for coverage"}</span>
+          <span><span className="status-dot" /> {page === "cricket" || page === "home" ? "Historical cricket replay · no live coverage" : "Sport dashboard · match data"}</span>
           <span>Built for fans who can’t watch every ball.</span>
         </footer>
       </main>

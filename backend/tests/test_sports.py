@@ -35,9 +35,27 @@ def test_sport_catalog_labels_feed_availability(client: TestClient) -> None:
         "tennis",
         "formula1",
         "badminton",
+        "kabaddi",
     }
+    assert all(item["regulations"] for item in result["sports"])
     badminton = next(item for item in result["sports"] if item["id"] == "badminton")
     assert "No live feed is connected" in badminton["data_notice"]
+    kabaddi = next(item for item in result["sports"] if item["id"] == "kabaddi")
+    assert kabaddi["regulations"][0]["title"] == "Raid, scoring, and match format"
+
+
+def test_kabaddi_profile_and_jargon_are_available(client: TestClient) -> None:
+    profile = client.get("/api/sports/kabaddi")
+    commentary = client.post(
+        "/api/commentary/explain",
+        json={"sport": "kabaddi", "text": "A raid scores a bonus line point.", "level": "beginner"},
+    )
+
+    assert profile.status_code == 200
+    assert profile.json()["name"] == "Kabaddi"
+    assert "raid_points" in profile.json()["metrics"]
+    assert commentary.status_code == 200
+    assert {item["term"] for item in commentary.json()["explanations"]} == {"raid", "bonus line"}
 
 
 def test_commentary_explainer_uses_curated_level_definitions(

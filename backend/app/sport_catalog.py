@@ -10,6 +10,14 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "OpenLigaDB",
         "source_status": "available on demand; community-maintained coverage",
         "data_notice": "Provider data may be delayed, incomplete, or incorrect; it is not an official feed.",
+        "regulations": [
+            {
+                "title": "Stoppage time and abandoned matches",
+                "summary": "The referee determines added time for delays such as substitutions, injuries, and reviews; play can continue beyond the announced minimum. If a match is abandoned, the competition regulations decide whether it is replayed, resumed, or settled another way.",
+                "source": "IFAB Laws of the Game - Law 7",
+                "url": "https://www.theifab.com/laws/latest/the-duration-of-the-match/",
+            },
+        ],
         "metrics": {
             "xg": "Expected goals estimate the chance quality of shots; they are not goals scored.",
             "xa": "Expected assists estimate the chance quality of passes leading to shots.",
@@ -39,6 +47,14 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "Cricsheet historical replay",
         "source_status": "historical replay available; no live feed connected",
         "data_notice": "This app's cricket match is a simulated replay of historical Cricsheet deliveries, not live coverage.",
+        "regulations": [
+            {
+                "title": "Duckworth-Lewis-Stern (DLS) method",
+                "summary": "When weather reduces the available overs, DLS uses the batting resources available to calculate a revised target or par score; it is not a simple run-rate adjustment. Competition playing conditions set minimum overs and result procedures.",
+                "source": "ICC DLS method",
+                "url": "https://www.icc-cricket.com/about/cricket/rules-and-regulations/duckworth-lewis-stern",
+            },
+        ],
         "metrics": {
             "strike_rate": "Batter runs per 100 balls faced; context and sample size matter.",
             "economy": "Bowler runs conceded per six legal balls.",
@@ -71,6 +87,14 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "BALLDONTLIE NBA API",
         "source_status": "requires BALLDONTLIE_API_KEY; free tier is limited to 5 requests/minute",
         "data_notice": "NBA game/player statistics beyond basic endpoints may require a paid plan.",
+        "regulations": [
+            {
+                "title": "Overtime and game-clock adjustments",
+                "summary": "Under NBA rules, a tie after regulation leads to a five-minute overtime; further periods follow if still tied. The clock stops and restarts at rule-defined points, and officials correct timing errors only through prescribed procedures. The adjustment depends on when the error occurred; other competitions may differ.",
+                "source": "NBA Rule 5 - Scoring and Timing",
+                "url": "https://official.nba.com/rule-no-5-scoring-and-timing/",
+            },
+        ],
         "metrics": {
             "true_shooting": "A scoring-efficiency estimate that accounts for field goals, three-pointers, and free throws.",
             "usage_rate": "Estimated share of team possessions a player finishes while on court.",
@@ -99,6 +123,14 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "TheSportsDB (limited free metadata)",
         "source_status": "free event/player metadata; reliable free live scores not verified",
         "data_notice": "TheSportsDB live scores are premium; verify public-use terms before connecting it.",
+        "regulations": [
+            {
+                "title": "Tie-breaks and match tie-breaks",
+                "summary": "A tie-break decides a set at the score specified by the event format. Some competitions use a match tie-break instead of a deciding set; its point target and procedure are tournament-specific.",
+                "source": "ITF Rules of Tennis",
+                "url": "https://www.itftennis.com/en/about-us/governance/rules-and-regulations/",
+            },
+        ],
         "metrics": {
             "first_serve_pct": "First serves made divided by first-serve attempts.",
             "break_points_converted": "Break points won divided by break-point opportunities.",
@@ -126,6 +158,14 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "OpenF1 historical API",
         "source_status": "historical sessions since 2023; free tier is personal-use, live is paid",
         "data_notice": "OpenF1 requests that other use cases contact them; public deployment needs permission.",
+        "regulations": [
+            {
+                "title": "Red flags and race classification",
+                "summary": "A red flag suspends a session and drivers must follow race-control instructions. If a race cannot resume, classification is determined under the applicable Sporting Regulations using the specified timing and lap-count procedure; restart details depend on the circumstances.",
+                "source": "FIA Formula One regulations",
+                "url": "https://www.fia.com/regulation/category/110",
+            },
+        ],
         "metrics": {
             "lap_delta": "Difference between a driver's lap time and a selected comparison lap.",
             "sector_time": "Time taken to complete one of the circuit's three sectors.",
@@ -154,10 +194,18 @@ SPORTS: dict[str, dict[str, Any]] = {
         "source": "No verified public free developer API",
         "source_status": "BWF Match Centre is public, but no documented public developer API was found",
         "data_notice": "No live feed is connected. Do not scrape BWF pages or treat sample data as live.",
+        "regulations": [
+            {
+                "title": "Suspension of play and resumption",
+                "summary": "The umpire may suspend play for circumstances outside the players' control or other exceptional conditions. The score and service situation are recorded so play can resume from the correct state; officials apply the Laws and event regulations to delays and restart procedures.",
+                "source": "BWF Statutes - Laws of Badminton",
+                "url": "https://corporate.bwfbadminton.com/statutes/",
+            },
+        ],
         "metrics": {
             "winners": "Attacks that win the rally without a return.",
             "unforced_errors": "Errors not directly forced by the opponent, according to the scorer.",
-            "rally_length": "Number of shots or strokes in a rally; provider counting conventions may vary.",
+            "rally_length": "Number of shots or strokes in a rally; scoring conventions may vary.",
             "serve_points_won": "Points won by the serving side after serving.",
             "smash_success": "Share of smashes that directly win the rally or create a winning reply, if tracked.",
         },
@@ -174,6 +222,40 @@ SPORTS: dict[str, dict[str, Any]] = {
             "drop shot": ("A soft shot that lands close to the net.", "A shot hit from the rear court that falls short into the opponent's forecourt.", "A drop shot changes the opponent's movement and is most effective when disguised."),
             "rally": ("A sequence of shots until a point ends.", "The exchange of strokes after a serve until the shuttle is no longer in play.", "Rally length can describe workload but does not independently measure point quality."),
             "net kill": ("A quick downward attack near the net.", "A steep interception of a loose net reply to end the rally.", "Net kills exploit a high or loose reply; contact and service rules still apply."),
+        },
+    },
+    "kabaddi": {
+        "name": "Kabaddi",
+        "unit": "raid",
+        "source": "Local sample replay",
+        "source_status": "fictional replay only; no match feed connected",
+        "data_notice": "Sample events are fictional and do not represent a real Kabaddi match.",
+        "regulations": [
+            {
+                "title": "Raid, scoring, and match format",
+                "summary": "A common standard format has seven players per side and raids limited to 30 seconds; points come from successful raids and tackles, with bonus and all-out rules. Match length, tie-breaks, and some scoring details vary by competition.",
+                "source": "Asian Kabaddi Federation - Kabaddi Rules",
+                "url": "https://asiankabaddi.org/rules/",
+            },
+        ],
+        "metrics": {
+            "raid_points": "Points earned by a raider from a successful raid, including eligible bonus points.",
+            "successful_raids": "Raids that result in the raider returning safely with at least one point.",
+            "tackle_points": "Points defenders earn by stopping a raider from returning safely.",
+            "all_outs": "Times a team scores an all-out under the competition's rules.",
+        },
+        "events": {
+            "successful_raid": "A raider returns safely after scoring against defenders.",
+            "successful_tackle": "Defenders stop the raider from returning to their half.",
+            "all_out": "A team eliminates the opposing side's active players and receives the format's all-out points.",
+            "bonus_point": "A bonus-line condition is met, subject to the competition's rules.",
+        },
+        "terms": {
+            "raid": ("A turn where one player enters the other team's half to score and return safely.", "A raider attempts to tag defenders or earn an eligible bonus before returning within the raid limit.", "Raid value depends on tags, bonus eligibility, safe return, and the competition's raid-clock rules."),
+            "cant": ("The raider's continuous chant during a raid.", "A continuous vocalization traditionally required during a raid; officials apply the competition's rule wording.", "A raid-validity requirement whose application follows the governing competition rules."),
+            "all out": ("When all active players on one side are put out and the other team receives extra points.", "An all-out occurs when all opposing active players are out; the awarded points and revival process are format-specific.", "A team event that changes both score and lineup state under the competition's revival rules."),
+            "bonus line": ("A line a raider may cross to earn a bonus in eligible situations.", "A bonus point depends on the raider crossing the bonus line while the required number of defenders are on court.", "Bonus eligibility is conditional on court position, active defenders, and the competition rule set."),
+            "super tackle": ("A tackle made by a small defending group that may earn extra points.", "Some formats award additional points when a reduced defense tackles the raider.", "The threshold and award are competition-specific; verify the event regulations."),
         },
     },
 }
@@ -196,6 +278,7 @@ def public_profile(sport: str) -> dict[str, Any]:
         "source_status": profile["source_status"],
         "data_notice": profile["data_notice"],
         "events": profile["events"],
+        "regulations": profile["regulations"],
         "metrics": profile["metrics"],
         "terms": sorted(profile["terms"]),
     }

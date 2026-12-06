@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import SportRecords from "./SportRecords.jsx";
 import {
   Activity,
   AudioLines,
@@ -9,7 +10,6 @@ import {
   MicOff,
   Pause,
   Play,
-  Radio,
   RotateCcw,
   Sparkles,
   Upload,
@@ -79,6 +79,15 @@ const DEMO_REPLAYS = {
       { period: "Game 1 · 8–7", score: "Games 0–0 · Points 9–7", player: "Player A", contribution: "1 rally winner", commentary: "Player A wins a long rally with a cross-court smash." },
       { period: "Game 1 · 18–18", score: "Games 0–0 · Points 19–18", player: "Player B", contribution: "1 rally run", commentary: "Player B takes the next point to move within two of the game." },
       { period: "Game 2 · 20–19", score: "Games 1–1 · Points 20–20", player: "Player A", contribution: "1 game point saved", commentary: "Player A saves a game point with a controlled drop shot." },
+    ],
+  },
+  kabaddi: {
+    teams: ["North Warriors", "River Raiders"],
+    startScore: "0 - 0",
+    events: [
+      { period: "Raid 1", score: "1 - 0", player: "North #7", contribution: "1 raid point", commentary: "North #7 tags a defender and returns safely from the raid for one point." },
+      { period: "Raid 4", score: "1 - 2", player: "River #3", contribution: "1 successful tackle", commentary: "River's defense stops North #7 from returning, scoring a tackle point." },
+      { period: "Raid 8", score: "4 - 2", player: "North #7", contribution: "2 raid points", commentary: "North #7 tags two defenders and returns safely, shifting momentum with a multi-point raid." },
     ],
   },
 };
@@ -241,7 +250,7 @@ function GameDashboard({ sport, game }) {
             <span className="panel-kicker">FOOTBALL MATCH</span>
             <h3>{game.home || "Home"} <span>{home ?? "—"} - {away ?? "—"}</span> {game.away || "Away"}</h3>
           </div>
-          <span className="tiny-label">{game.finished ? "FINISHED" : "PROVIDER STATUS"}</span>
+          <span className="tiny-label">{game.finished ? "FINISHED" : game.status || "STATUS UNKNOWN"}</span>
         </div>
         <div className="game-dashboard-stats">
           <div><small>Kickoff</small><b>{game.date || "Not provided"}</b></div>
@@ -272,10 +281,10 @@ function GameDashboard({ sport, game }) {
             ))}
           </ul>
         ) : (
-          <p className="panel-description">The provider returned no goal events for this match.</p>
+          <p className="panel-description">No goal events are available for this match.</p>
         )}
         <small className="game-dashboard-notice">
-          On-demand community data; event assessments are not live alerts. No possession or player-stat feed is connected.
+          Event assessments are estimates, not live alerts. Possession and player statistics are not included.
         </small>
       </section>
     );
@@ -316,7 +325,7 @@ function GameDashboard({ sport, game }) {
         <div><small>Session date</small><b>{game.date_start || "Not provided"}</b></div>
       </div>
       <p className="game-dashboard-notice">
-        This view contains session metadata only. Driver timing and telemetry are not loaded here; OpenF1 access remains permission-gated.
+        This view contains session metadata only. Driver timing and telemetry are not available here.
       </p>
     </section>
   );
@@ -357,7 +366,7 @@ function BasketballPlayerStats({ gameId }) {
         </button>
       </div>
       <p className="game-dashboard-notice">
-        BALLDONTLIE game-player statistics require an eligible plan; an API key alone may not include access.
+        Player statistics may not be available for every game.
       </p>
       {statsError && <p className="sports-error" role="alert">{statsError}</p>}
       {stats && (stats.length ? (
@@ -399,10 +408,12 @@ export default function SportsWorkbench({ currentBall, sport }) {
   const [audioFile, setAudioFile] = useState(null);
   const [audioConsent, setAudioConsent] = useState(false);
   const [feed, setFeed] = useState(null);
+  const [feedLastChecked, setFeedLastChecked] = useState(null);
   const [selectedGame, setSelectedGame] = useState(null);
   const [feedError, setFeedError] = useState("");
   const [feedLoading, setFeedLoading] = useState(false);
   const feedRequestId = useRef(0);
+  const feedPollInProgress = useRef(false);
   const [momentum, setMomentum] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -423,6 +434,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
     setInterimTranscript("");
     setVoiceStatus("");
     setFeed(null);
+    setFeedLastChecked(null);
     setSelectedGame(null);
     setFeedLoading(false);
     setFeedError("");
@@ -473,6 +485,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
     () => sports.find((item) => item.id === sport),
     [sports, sport],
   );
+  const basketballFeedActive = sport === "basketball" && feed !== null;
 
   async function explain(event) {
     event.preventDefault();
@@ -614,6 +627,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
   async function loadFeed() {
     const requestId = ++feedRequestId.current;
     setFeed(null);
+    setFeedLastChecked(null);
     setSelectedGame(null);
     setFeedError("");
     setFeedLoading(true);
@@ -639,6 +653,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
       if (requestId === feedRequestId.current) {
         setFeed(result);
         setSelectedGame(result?.[0] || null);
+        setFeedLastChecked(new Date());
       }
     } catch (problem) {
       if (requestId === feedRequestId.current) {
@@ -650,6 +665,40 @@ export default function SportsWorkbench({ currentBall, sport }) {
       }
     }
   }
+
+  useEffect(() => {
+    if (!basketballFeedActive) return undefined;
+    let active = true;
+    const refreshBasketballScores = async () => {
+      if (feedPollInProgress.current || document.visibilityState !== "visible") return;
+      feedPollInProgress.current = true;
+      const requestId = ++feedRequestId.current;
+      try {
+        const params = new URLSearchParams({ date: basketballDate });
+        const result = await request(`/api/sports/basketball/games?${params}`);
+        if (active && requestId === feedRequestId.current) {
+          const games = result.games || [];
+          setFeed(games);
+          setSelectedGame((current) => (
+            games.find((game) => game.id === current?.id) || games[0] || null
+          ));
+          setFeedLastChecked(new Date());
+          setFeedError("");
+        }
+      } catch (problem) {
+        if (active && requestId === feedRequestId.current) {
+          setFeedError(problem.message);
+        }
+      } finally {
+        feedPollInProgress.current = false;
+      }
+    };
+    const timer = window.setInterval(refreshBasketballScores, 65_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [basketballFeedActive, basketballDate]);
 
   return (
     <section className="panel sports-workbench">
@@ -664,15 +713,9 @@ export default function SportsWorkbench({ currentBall, sport }) {
         <p className="panel-description">Loading sport profiles…</p>
       ) : (
         <>
-          {profile && (
-            <div className="sports-source">
-              <div><Radio size={14} /><b>{profile.source}</b></div>
-              <p>{profile.source_status}</p>
-              <small>{profile.data_notice}</small>
-            </div>
-          )}
+          <SportRecords sport={sport} />
 
-          {sport !== "cricket" && DEMO_REPLAYS[sport] && (
+          {sport !== "cricket" && DEMO_REPLAYS[sport] && !(sport === "basketball" && feed !== null) && (
             <SampleSportReplay key={sport} sport={sport} />
           )}
 
@@ -707,7 +750,17 @@ export default function SportsWorkbench({ currentBall, sport }) {
               )}
               {sport === "basketball" && (
                 <label>Date
-                  <input type="date" value={basketballDate} onChange={(event) => setBasketballDate(event.target.value)} />
+                  <input
+                    type="date"
+                    value={basketballDate}
+                    onChange={(event) => {
+                      setBasketballDate(event.target.value);
+                      setFeed(null);
+                      setFeedLastChecked(null);
+                      setSelectedGame(null);
+                      setFeedError("");
+                    }}
+                  />
                 </label>
               )}
               {sport === "formula1" && (
@@ -716,7 +769,11 @@ export default function SportsWorkbench({ currentBall, sport }) {
                 </label>
               )}
               <button className="button button-quiet sports-load-button" onClick={loadFeed} disabled={feedLoading}>
-                {feedLoading ? "Loading games…" : "Load games"}
+                {feedLoading
+                  ? sport === "basketball" ? "Loading scores…" : "Loading games…"
+                  : sport === "basketball"
+                    ? feed !== null ? "Refresh now" : "Load NBA scores"
+                    : "Load games"}
               </button>
               {feedError && <p className="sports-error" role="alert">{feedError}</p>}
               {feed && (
@@ -749,6 +806,13 @@ export default function SportsWorkbench({ currentBall, sport }) {
               {selectedGame && (
                 <GameDashboard sport={sport} game={selectedGame} />
               )}
+              {sport === "basketball" && (
+                <small className="sports-feed-notice">
+                  {feed === null
+                    ? "Load games to start automatic score refreshes."
+                    : `Scores refresh about once a minute while this page is open. Last checked ${feedLastChecked?.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) || "just now"}.`}
+                </small>
+              )}
               {sport === "football" && (
                 <small className="sports-feed-notice">
                   Recorded-event importance is an on-demand assessment, not a live alert or push notification.
@@ -761,9 +825,9 @@ export default function SportsWorkbench({ currentBall, sport }) {
               The match centre above remains the Cricsheet historical replay. It is not a live cricket feed.
             </p>
           )}
-          {["tennis", "badminton"].includes(sport) && (
+          {["tennis", "badminton", "kabaddi"].includes(sport) && (
             <p className="panel-description sports-replay-note">
-              No permitted free live match feed is connected for this sport. The sample replay above is fictional; glossary and metric definitions below use verified reference material.
+              The sample replay above is fictional, not a real match. Glossary and metric definitions below use reference material.
             </p>
           )}
 
@@ -786,7 +850,7 @@ export default function SportsWorkbench({ currentBall, sport }) {
             <div className="sports-answer">
               <p>{sportsAnswer.answer}</p>
               {sportsAnswer.evidence?.length > 0 && (
-                <small>Grounded in {sportsAnswer.source}; this answer uses glossary evidence, not match data.</small>
+                <small>This answer uses glossary evidence, not match data.</small>
               )}
               {sportsAnswer.ai_warning && <small>{sportsAnswer.ai_warning}</small>}
             </div>
@@ -804,6 +868,23 @@ export default function SportsWorkbench({ currentBall, sport }) {
                     <span key={name}><b>{name.replaceAll("_", " ")}</b>: {definition}</span>
                   ))}
                 </div>
+                {profile.regulations?.length > 0 && (
+                  <div className="sport-regulations">
+                    <h4>Rules &amp; regulations</h4>
+                    <div className="sport-regulation-list">
+                      {profile.regulations.map((item) => (
+                        <article key={item.title}>
+                          <b>{item.title}</b>
+                          <p>{item.summary}</p>
+                          <a href={item.url} target="_blank" rel="noreferrer">
+                            Source: {item.source}
+                          </a>
+                        </article>
+                      ))}
+                    </div>
+                    <small>Rule details can vary by competition; check the event's regulations for a ruling.</small>
+                  </div>
+                )}
               </div>
               <form className="commentary-form" onSubmit={explain}>
                 <h3><Sparkles size={15} /> Explain commentary jargon</h3>
